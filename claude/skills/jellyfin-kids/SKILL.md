@@ -52,7 +52,8 @@ under the cap isn't enough: a 1984 PG can be far too much for a young child.
    or a cartoon series, TV-14 for a live-action series; G titles that are fine for `kids`
    but not `littles` go to PG), kept ones with `rating` = `was` and a `why` saying they were
    reviewed. Never lower a rating.
-6. Dry run, apply, re-run the audit, then commit on a branch and open a PR.
+6. Dry run, apply, re-run the audit, then commit on a branch and open a PR. After it
+   merges, deploy the JSON to jellyfin01 (see below).
 
 Don't put the kids' names or ages in this skill (dotfiles is public); they live in riplab.
 
@@ -66,10 +67,10 @@ offer a suggested rating for each one so the user only has to correct you.
 3. Add or edit one line in `docs/jellyfin-ratings.json`: one title per line, with `was` set to
    the current rating and a short `why`.
 4. `jellyfin_ratings.sh --dry-run`, then apply, then `jf.py sees` for both profiles.
-5. Commit on a branch and open a PR. Never commit to main.
+5. Commit on a branch and open a PR. Never commit to main. After it merges, deploy.
 
-**after-move:** after any move, rename or publish, run `jellyfin_ratings.sh` (dry run first,
-and show the count), then the audit. Moves are what break this; see below.
+**after-move:** jellyfin01 fixes ratings within 15 minutes on its own. To fix them now, run
+`jellyfin_ratings.sh` (dry run first, and show the count), then the audit. Moves are what break this; see below.
 
 **why can a kid see X:** run `jf.py sees <profile> X`. If an *episode* leaks, the series is
 missing from the JSON or its episodes kept their own lower rating: add the series and
@@ -79,6 +80,13 @@ re-run the ratings script.
 for, and POST the whole policy to `/Users/{id}/Policy`. Then update `EXPECT` in
 `jellyfin_kids_audit.sh` and the table in `docs/jellyfin-kids.md` in the same PR, or every
 audit will flag it.
+
+**deploy the JSON:** jellyfin01 re-applies its own copy of the JSON every 15 minutes (lab
+role `jellyfin_kids_ratings`), so a changed rating reverts within 15 minutes until the new
+JSON is deployed. Once the riplab PR is merged and `~/8do/riplab` is on a pulled `main`, ask
+the user to run this themselves, because it needs their vault password:
+`! cd ~/8do/lab && ansible-playbook ansible/site.yml -l jellyfin01 --tags jellyfin_kids --ask-vault-pass`
+Logs: `journalctl -u jellyfin-kids-ratings` on jellyfin01.
 
 ## Gotchas (each one has bitten before)
 
