@@ -1,7 +1,7 @@
 ---
 name: jellyfin-kids
-description: Control what the kids can watch on Jellyfin (jellyfin01). Covers auditing the `kids` and `littles` profiles, hiding or allowing a title by giving it a rating, re-applying ratings after files move or get published, and changing a profile's cap, schedule or libraries. Use when the user asks what the kids can see, wants something hidden from or shown to the kids, asks why a kid could see a title, mentions the kids' Jellyfin profiles, bedtime or parental controls, or after moving, renaming or publishing files in the Jellyfin library (riplab, borrowed/).
-argument-hint: [audit | hide <title> | allow <title> | after-move | why <profile> <title> | profile <name>]
+description: Control what the kids can watch on Jellyfin (jellyfin01). Covers auditing the `kids` and `littles` profiles, hiding or allowing a title by giving it a rating, re-applying ratings after files move or get published, and changing a profile's cap, schedule or libraries. Use when the user asks what the kids can see, wants titles reviewed for whether they suit the kids' ages, wants something hidden from or shown to the kids, asks why a kid could see a title, mentions the kids' Jellyfin profiles, bedtime or parental controls, or after moving, renaming or publishing files in the Jellyfin library (riplab, borrowed/).
+argument-hint: [review | audit | hide <title> | allow <title> | after-move | why <profile> <title> | profile <name>]
 allowed-tools: Bash(~/.claude/skills/jellyfin-kids/jf.py:*), Bash(~/8do/riplab/bin/jellyfin_ratings.sh:*), Bash(~/8do/riplab/bin/jellyfin_kids_audit.sh:*)
 ---
 
@@ -14,11 +14,13 @@ background is `docs/jellyfin-kids.md` in `~/8do/riplab`. Read it if anything her
 | Profile | Cap | Unrated | Schedule |
 |---|---|---|---|
 | `kids` (older kids) | PG / TV-PG (10) | blocked | 6am–7:30pm |
-| `littles` (youngest) | G / TV-Y7 (7) | blocked | 6am–7pm |
+| `littles` (youngest) | G / TV-Y7 (7) | blocked | 6am–7pm, Fri and Sat to 8pm |
 | `barbie` (grandparent) | none | shown | none. **Unrestricted on purpose. Never "fix" it.** |
 
 So a rating in the JSON means: **G = both see it, PG = `kids` only, PG-13 or higher = neither.**
-Unrated is hidden from both, which is the safe default for new rips.
+Unrated is hidden from both, which is the safe default for new rips. A title whose `rating`
+equals its `was` was **reviewed and kept**; anything a kid can see that isn't in the JSON has
+never been judged by anyone.
 
 ## Tools
 
@@ -32,10 +34,27 @@ Unrated is hidden from both, which is the safe default for new rips.
   `~/Documents/jellyfin-audit/YYYY-MM-DD.md`. Point `AUDIT_STATE_DIR`/`AUDIT_REPORT_DIR` at
   the scratchpad for ad-hoc runs, so the monthly "new since last audit" baseline is left alone.
 
-If `~/8do/riplab/bin/jellyfin_ratings.sh` doesn't exist, PR #99 isn't merged yet. Use the
-`~/8do/riplab-kids` worktree, which holds that branch.
-
 ## Workflows
+
+**review (the main job):** judge titles a kid can see that nobody has reviewed yet. A rating
+under the cap isn't enough: a 1984 PG can be far too much for a young child.
+1. Read the kids' ages from `docs/jellyfin-kids.md` ("Ratings decide everything"). Judge
+   `kids` for its youngest child and `littles` for the youngest there.
+2. Run the audit into the scratchpad and take each profile's "Not reviewed yet" list. Do PG
+   and TV-PG first (`kids` only), then G and TV-Y/Y7 (both profiles).
+3. For each title, judge from what you know of it: violence and peril, scariness, language,
+   sexual content, drugs and drinking, dark themes such as death or suicide, and whether it's
+   a pre-1984 PG (before PG-13 existed). Calibrate on the JSON's existing `why` notes.
+4. Show the user a table of the ones to hide, each with a one-line reason, then a short line
+   naming the rest to keep. Ask about any title where the age makes it a close call, and
+   flag versions you can't tell apart (a PG cut vs an uncut release).
+5. On approval, add every reviewed title to the JSON: hidden ones raised (PG-13 for a movie
+   or a cartoon series, TV-14 for a live-action series; G titles that are fine for `kids`
+   but not `littles` go to PG), kept ones with `rating` = `was` and a `why` saying they were
+   reviewed. Never lower a rating.
+6. Dry run, apply, re-run the audit, then commit on a branch and open a PR.
+
+Don't put the kids' names or ages in this skill (dotfiles is public); they live in riplab.
 
 **audit:** run the audit and summarize. Problems first, then "Unrated and not in the JSON":
 offer a suggested rating for each one so the user only has to correct you.
