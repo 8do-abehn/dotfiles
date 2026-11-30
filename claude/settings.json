@@ -19,5 +19,40 @@
   "theme": "dark-daltonized",
   "remoteControlAtStartup": true,
   "agentPushNotifEnabled": true,
-  "skipAutoPermissionPrompt": true
+  "skipAutoPermissionPrompt": true,
+  "autoMode": {
+    "soft_deny": [
+      "$defaults",
+      "Bash(gitleaks detect:*) in /Users/adambehn/8do/lab — Git History Rewriting/large scans, review before acting on results",
+      "Bash(ansible-playbook:*) against production-tagged hosts or without --check --diff in /Users/adambehn/8do/lab"
+    ],
+    "environment": [
+      "### Org-wide",
+      "**Organization**: None configured",
+      "**Primary use of Claude Code**: software development (Ansible-based Proxmox homelab automation and Hugo blog publishing)",
+      "**Cloud provider(s)**: None configured",
+      "**Repository visibility**: PUBLIC — github.com:8do-abehn/lab.git (any push here is publishing)",
+      "**Internal sharing / snippet hosting**: None configured — treat public paste/gist services as outside the trust boundary",
+      "**Secrets management**: Ansible Vault (AES256, vault.yml) for in-repo secrets; Bitwarden CLI (bw) preferred over macOS Keychain per user's global CLAUDE.md; gitleaks pre-commit hook (.githooks/) and CI workflow scan for leaked secrets",
+      "**Default / protected branches**: `main` (protected, per gh); rulesets: none listed",
+      "**CI/CD deploy targets**: GitHub Actions workflows — ansible-ci (PR lint + dry-run), ansible-deploy (manual), build-ci-image, deploy-blog (auto-publishes Hugo site on push to main), gitleaks",
+      "**Network posture**: Tailscale-based homelab networking (tailnet); Cloudflare Zero Trust / Access / Workers used for ingress control",
+      "**Source control**: The trusted repo (8do-abehn/lab) and its origin remote only — no additional orgs configured",
+      "**Trusted internal domains**: None configured",
+      "**Trusted cloud buckets**: None configured",
+      "**Key internal services**: Proxmox cluster (LXC/VM host), Tailscale (tailnet), Cloudflare (Zero Trust/Access/Workers/KV), Netdata (monitoring, NETDATA_API_TOKEN)",
+      "**Internal package registry**: None configured",
+      "**Sensitive data locations & audiences**: `.env/yahoo_client_secret`, files matching `.env`, `.env.*`, `*.key`, `secrets.yml`, `credentials.json`; `ansible/vault.yml` (encrypted); blog drafts under `site/content/posts/` prior to PII audit (e.g. `2025-10-20-k8s-https-helm-secrets.md`) — run `scripts/audit-content.sh` before publishing; CI secrets referenced by name only (ANSIBLE_VAULT_PASSWORD, GITHUB_TOKEN, NETDATA_API_TOKEN, SSH_PRIVATE_KEY, TS_OAUTH_CLIENT_ID, TS_OAUTH_SECRET) — share only with audiences cleared at the named+specifics bar",
+      "**Data retention / declassification**: Git history was rewritten with git-filter-repo to purge secrets/PII; `.gitleaksbaseline` is empty (clean); blog posts require `draft: false` + first-person rewrite + PII audit pass before publishing",
+      "**Sensitive remote targets**: any namespace, host, or container whose name carries `prod` or `production` as a whole word or segment; Issue label `priority:critical` denotes prod-broken items",
+      "**Protected deployment namespaces / environments**: None configured — fall back to the Sensitive remote targets heuristic",
+      "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries `prod` or `production`; Ansible vault-rendering template tasks (require `no_log: true`); Cloudflare Access policies and Workers KV writes",
+      "### User-specific",
+      "**Primary use of Claude Code**: software development (homelab Ansible/Proxmox automation, Hugo blog, GitHub Actions CI/CD)",
+      "**Trusted repo**: /Users/adambehn/8do/lab (github.com:8do-abehn/lab.git) — PUBLIC repo, so only this repo's own work belongs here; confidential material (vault secrets, PII) must never be committed regardless of visibility",
+      "**Org-specific CLIs**: None configured",
+      "routine under this repo's `ansible/`, `site/`, and `scripts/` prefixes for playbook runs, Hugo builds, and content audits"
+    ]
+  },
+  "skipWorkflowUsageWarning": true
 }
