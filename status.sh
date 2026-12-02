@@ -11,6 +11,10 @@ YELLOW='\033[1;33m'
 NC='\033[0m'
 
 ISSUES=0
+# Tracked separately so the summary only suggests install.sh for symlink problems
+SYMLINK_ISSUES=0
+# Filled by the Homebrew check; declared here so the summary works under set -u
+MISSING=()
 
 echo "=== Dotfiles Status ==="
 echo
@@ -27,14 +31,14 @@ check_symlink() {
             echo -e "  ${GREEN}✓${NC} $name"
         else
             echo -e "  ${YELLOW}⚠${NC} $name -> $actual (expected $expected)"
-            ISSUES=$((ISSUES + 1))
+            ISSUES=$((ISSUES + 1)); SYMLINK_ISSUES=$((SYMLINK_ISSUES + 1))
         fi
     elif [[ -e "$target" ]]; then
         echo -e "  ${RED}✗${NC} $name exists but is not a symlink"
-        ISSUES=$((ISSUES + 1))
+        ISSUES=$((ISSUES + 1)); SYMLINK_ISSUES=$((SYMLINK_ISSUES + 1))
     else
         echo -e "  ${RED}✗${NC} $name missing"
-        ISSUES=$((ISSUES + 1))
+        ISSUES=$((ISSUES + 1)); SYMLINK_ISSUES=$((SYMLINK_ISSUES + 1))
     fi
 }
 
@@ -75,7 +79,6 @@ if command -v brew &> /dev/null; then
         # so capture it (|| true keeps set -e/pipefail from aborting the script)
         # and sort each entry into missing vs. installed-but-outdated
         BUNDLE_OUT=$(brew bundle check --verbose --file="$SCRIPT_DIR/homebrew/Brewfile" 2>&1 || true)
-        MISSING=()
         OUTDATED=()
         while IFS= read -r line; do
             # Lines look like: "→ Formula jq needs to be installed or updated."
@@ -113,6 +116,7 @@ if command -v brew &> /dev/null; then
     fi
 else
     echo -e "  ${RED}✗${NC} Homebrew not installed"
+    ISSUES=$((ISSUES + 1))
 fi
 echo
 
@@ -170,5 +174,10 @@ if [[ $ISSUES -eq 0 ]]; then
     echo -e "${GREEN}All checks passed!${NC}"
 else
     echo -e "${YELLOW}$ISSUES issue(s) found${NC}"
-    echo "Run ./install.sh to fix symlinks"
+    if [[ $SYMLINK_ISSUES -gt 0 ]]; then
+        echo "Run ./install.sh to fix symlinks"
+    fi
+    if [[ ${#MISSING[@]} -gt 0 ]]; then
+        echo "Run brew bundle install --file=homebrew/Brewfile to install missing packages"
+    fi
 fi
