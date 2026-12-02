@@ -71,11 +71,42 @@ echo
 echo "Checking Homebrew packages..."
 if command -v brew &> /dev/null; then
     if [[ -f "$SCRIPT_DIR/homebrew/Brewfile" ]]; then
-        if brew bundle check --file="$SCRIPT_DIR/homebrew/Brewfile" &> /dev/null; then
-            echo -e "  ${GREEN}✓${NC} All packages installed"
+        # brew bundle check exits non-zero for both missing and outdated packages,
+        # so capture it (|| true keeps set -e/pipefail from aborting the script)
+        # and sort each entry into missing vs. installed-but-outdated
+        BUNDLE_OUT=$(brew bundle check --verbose --file="$SCRIPT_DIR/homebrew/Brewfile" 2>&1 || true)
+        MISSING=()
+        OUTDATED=()
+        while IFS= read -r line; do
+            # Lines look like: "→ Formula jq needs to be installed or updated."
+            read -r _ kind name _ <<< "$line"
+            case "$kind" in
+                Formula) list_flag="--formula" ;;
+                Cask) list_flag="--cask" ;;
+                # mas/tap entries can't be checked with brew list
+                *) MISSING+=("$kind $name"); continue ;;
+            esac
+            if brew list "$list_flag" "$name" &> /dev/null; then
+                OUTDATED+=("$name")
+            else
+                MISSING+=("$name")
+            fi
+        done < <(grep '^→' <<< "$BUNDLE_OUT" || true)
+
+        if [[ ${#MISSING[@]} -eq 0 && ${#OUTDATED[@]} -eq 0 ]]; then
+            echo -e "  ${GREEN}✓${NC} All packages installed and up to date"
         else
-            echo -e "  ${YELLOW}⚠${NC} Some packages missing:"
-            brew bundle check --file="$SCRIPT_DIR/homebrew/Brewfile" 2>&1 | grep -v "^Homebrew" | head -10 | sed 's/^/      /'
+            if [[ ${#MISSING[@]} -gt 0 ]]; then
+                echo -e "  ${RED}✗${NC} Missing (${#MISSING[@]}): ${MISSING[*]}"
+                ISSUES=$((ISSUES + 1))
+            else
+                echo -e "  ${GREEN}✓${NC} All packages installed"
+            fi
+            # Outdated is informational, not counted as an issue
+            if [[ ${#OUTDATED[@]} -gt 0 ]]; then
+                echo -e "  ${YELLOW}⚠${NC} Outdated (${#OUTDATED[@]}): ${OUTDATED[*]}"
+            fi
+            echo "      Fix with: brew bundle install --file=$SCRIPT_DIR/homebrew/Brewfile"
         fi
     else
         echo -e "  ${RED}✗${NC} Brewfile not found"
