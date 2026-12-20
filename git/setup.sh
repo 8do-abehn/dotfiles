@@ -53,6 +53,11 @@ else
     echo "  user.name: $GIT_USERNAME"
     echo "  user.email: $GITHUB_EMAIL"
 fi
+
+# Drop remote-tracking refs for branches deleted on GitHub (repo auto-deletes on
+# merge), so stale local branches show as [gone] and clean_gone can remove them
+git config --global fetch.prune true
+echo "fetch.prune: true ✓"
 echo ""
 
 # Check if SSH key already exists
