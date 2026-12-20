@@ -1,7 +1,7 @@
 ---
 name: ffb-week
 description: Weekly fantasy football high score post for the Yahoo league. Use when the user says /ffb-week, asks who had the high score this week, or wants the weekly FFB update for the Facebook group.
-argument-hint: "[week number | recap | midseason]"
+argument-hint: "[week number | recap | midseason | funfacts]"
 allowed-tools: Bash(cat ~/.config/ffb-week/*), Bash(~/.claude/skills/ffb-week/ffb-config.sh init), Bash(pbcopy), Bash(open -a "Brave Browser" *)
 ---
 
@@ -267,6 +267,144 @@ Weekly winnings: <owner> $<total>, ... (only people with winnings, highest first
 ```
 
 If a margin is under 1 point, say so in the heartbreaker line (e.g. "lost by 0.12").
+
+## Fun facts mode (`/ffb-week funfacts`)
+
+Season superlatives for the group, best after week 14 when the regular season
+ends (playoff weeks only include the teams still playing, so leave them out).
+Doesn't write to the sheet.
+
+1. Start the fetch in the background with `javascript_tool` on a league page. 14
+   paced weeks take over a minute, longer than the tool's 45 second script limit,
+   so the loop stores its results on `window` instead of returning them. Set `last`
+   to the last week to include.
+
+```js
+const league = LEAGUE, last = 14;
+window.__ff = {done: false, games: [], err: null, w: 0};
+(async () => {
+  const base = '/f1/' + league;
+  const pause = () => new Promise(s => setTimeout(s, 5000));
+  for (let w = 1; w <= last; w++) {
+    if (w > 1) await pause();
+    window.__ff.w = w;
+    const res = await fetch(base + '?matchup_week=' + w + '&module=matchups&lhst=matchups',
+      {credentials: 'include'});
+    if (res.status === 999) { window.__ff.err = 'BLOCKED 999 at W' + w; break; }
+    const html = await res.text();
+    if (!html.includes('Final results')) { window.__ff.err = 'W' + w + ' NOT FINAL'; break; }
+    const d = new DOMParser().parseFromString(html, 'text/html');
+    d.querySelectorAll('li.Linkable.Listitem').forEach(li => {
+      // Leaf numbers per matchup: A actual, A projected, B actual, B projected
+      const n = [...li.querySelectorAll('*')]
+        .filter(e => e.children.length === 0 && /^-?\d+(\.\d+)?$/.test(e.textContent.trim()))
+        .map(e => +e.textContent.trim());
+      const t = [...new Set([...li.querySelectorAll('a')].map(a => a.textContent.trim())
+        .filter(x => x && x !== 'View Matchup' && !/^[\d.]+$/.test(x)))];
+      window.__ff.games.push({w, a: {team: t[0], score: n[0], proj: n[1]},
+                                 b: {team: t[1], score: n[2], proj: n[3]}});
+    });
+  }
+  window.__ff.done = true;
+})();
+'started'
+```
+
+2. Wait about 5 seconds per week (a few `computer` `wait` calls), then check it:
+   `'done ' + __ff.done + ' w ' + __ff.w + ' games ' + __ff.games.length + ' err ' + __ff.err`.
+   Expect 7 games per week. If `err` says 999, stop for 30 minutes.
+
+3. Compute the stats. The tool cuts results off at about 1000 characters, so run
+   this twice: `part = 'games'`, then `part = 'teams'` (and `'teams2'` for the rest).
+
+```js
+const part = 'games', all = window.__ff.games, f = x => x.toFixed(2);
+const sides = all.flatMap(g => [{w: g.w, ...g.a, opp: g.b}, {w: g.w, ...g.b, opp: g.a}]);
+const weeks = new Set(all.map(g => g.w)).size, n = sides.length / weeks;
+const bad = sides.some(s => !Number.isFinite(s.score) || !Number.isFinite(s.proj) || !s.team);
+const games = all.map(g => {
+  const [win, lose] = g.a.score >= g.b.score ? [g.a, g.b] : [g.b, g.a];
+  return {w: g.w, win, lose, margin: win.score - lose.score};
+});
+const by = (arr, k) => [...arr].sort((a, b) => k(b) - k(a));
+const L = [];
+if (part === 'games') {
+  L.push((bad ? 'PARSE CHECK FAILED' : 'ok') + ' weeks ' + weeks + ' teams ' + n);
+  const g2 = (tag, g) => L.push(tag + ' W' + g.w + ' ' + g.win.team + ' ' + f(g.win.score) +
+    ' over ' + g.lose.team + ' ' + f(g.lose.score) + ' by ' + f(g.margin));
+  by(games, g => g.margin).slice(0, 2).forEach(g => g2('BLOWOUT', g));
+  by(games, g => -g.margin).slice(0, 2).forEach(g => g2('CLOSEST', g));
+  by(games, g => g.lose.score).slice(0, 2).forEach(g => g2('HEARTBREAK', g));
+  by(games, g => -g.win.score).slice(0, 2).forEach(g => g2('UGLYWIN', g));
+  const s2 = (tag, s) => L.push(tag + ' W' + s.w + ' ' + s.team + ' ' + f(s.score) + ' proj ' + f(s.proj));
+  by(sides, s => s.score - s.proj).slice(0, 2).forEach(s => s2('OVERPROJ', s));
+  by(sides, s => s.proj - s.score).slice(0, 2).forEach(s => s2('UNDERPROJ', s));
+  by(sides, s => s.score).slice(0, 2).forEach(s => s2('HIGH', s));
+  by(sides, s => -s.score).slice(0, 2).forEach(s => s2('LOW', s));
+  const avg = w => sides.filter(s => s.w === w).reduce((a, s) => a + s.score, 0) / n;
+  const wk = [...new Set(all.map(g => g.w))].sort((a, b) => avg(b) - avg(a));
+  L.push('BESTWEEK W' + wk[0] + ' ' + f(avg(wk[0])) + ' WORSTWEEK W' + wk.at(-1) + ' ' + f(avg(wk.at(-1))));
+  L.push('O150 ' + sides.filter(s => s.score >= 150).length + ' U100 ' +
+    sides.filter(s => s.score < 100).length + ' AVG ' + f(sides.reduce((a, s) => a + s.score, 0) / sides.length));
+} else {
+  // Per team: record, points for/against, all-play record (vs every team every week),
+  // luck = wins minus all-play expected wins, weekly highs/lows, std dev, W/L string,
+  // total points vs Yahoo projection, best and worst week
+  const T = {};
+  sides.forEach(s => {
+    const t = T[s.team] ||= {team: s.team, pf: 0, pa: 0, w: 0, apw: 0, hi: 0, lo: 0, wl: '', op: 0, sc: []};
+    t.pf += s.score; t.pa += s.opp.score; t.op += s.score - s.proj; t.sc.push(s.score);
+    const won = s.score > s.opp.score; if (won) t.w++; t.wl += won ? 'W' : 'L';
+    const wk = sides.filter(x => x.w === s.w);
+    t.apw += wk.filter(x => x !== s && x.score < s.score).length;
+    if (Math.max(...wk.map(x => x.score)) === s.score) t.hi++;
+    if (Math.min(...wk.map(x => x.score)) === s.score) t.lo++;
+  });
+  const g = x => x.toFixed(1), rows = Object.values(T).sort((a, b) => b.pf - a.pf);
+  (part === 'teams' ? rows.slice(0, 7) : rows.slice(7)).forEach(t => {
+    const m = t.pf / weeks, sd = Math.sqrt(t.sc.reduce((a, x) => a + (x - m) ** 2, 0) / weeks);
+    L.push([t.team.slice(0, 14), 'r' + t.w + '.' + (weeks - t.w), 'pf' + g(t.pf), 'pa' + g(t.pa),
+      'ap' + t.apw + '.' + (weeks * (n - 1) - t.apw), 'luck' + g(t.w - t.apw / (n - 1)),
+      'hi' + t.hi, 'lo' + t.lo, 'sd' + g(sd), t.wl, 'vp' + g(t.op),
+      'max' + g(Math.max(...t.sc)), 'min' + g(Math.min(...t.sc))].join(' '));
+  });
+}
+L.join('\n').replace(/[=&?]/g, ' ')
+```
+
+4. Map teams to owners with `owners.tsv` and pick the best lines from the output.
+   The streaks come from each team's W/L string. Write one post, copied to the
+   clipboard like step 3:
+
+```
+FFB <year> Regular Season Fun Facts
+
+💥 Biggest blowout: Week <N> - <winner> beat <loser> by <margin> (<score> to <score>)
+😅 Closest game: Week <N> - <winner> beat <loser> <score> to <score> (by <margin>)
+😬 Heartbreaker: Week <N> - <loser> scored <score> and still lost (to <winner>'s <score>)
+🍀 Ugliest win: Week <N> - <owner> won with <score>
+🎯 Season high: Week <N> - <owner> - <score>
+🚀 Biggest projection beat: Week <N> - <owner> scored <score>, projected <proj> (+<diff>)
+🚽 Low score: Week <N> - <owner> - <score>
+
+📈 Most points: <owner> (<pf>)
+🥊 Toughest schedule: <owner> (<pa> points scored against them)
+🛋️ Easiest schedule: <owner> (<pa> against)
+😤 Unluckiest: <owner> went <record> but would be <all-play> playing everyone every week
+🍀 Luckiest: <owner> went <record> with the <rank> most points
+🔥 Hot streaks: <owner> won <n> straight (Weeks <a>-<b>), ...
+🥶 Cold streaks: <owner> started <x-0> then went <y-z>, ...
+🧊 Mr. Consistent: <owner>, every week between <min> and <max>
+🔮 Beat Yahoo's projections: <owner> by <vp> points on the season. Missed them most: <owner> by <vp>
+🚽 Most weekly low scores: <owner> (<n>)
+
+League average: <avg> a week. <n> scores of 150+, <n> under 100.
+```
+
+Only quote numbers at the precision the script printed (the team rows round to one
+decimal). Skip a line when nothing stands out, and list the runners-up you left out
+for the user to swap in. Some lines call people out, so remind the user to cut
+anything that would land wrong with the group.
 
 ## Config backup
 
