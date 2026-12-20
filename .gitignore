@@ -7,3 +7,6 @@ __pycache__/
 
 # Claude skills synced from Anthropic: proprietary and rewritten by the sync
 claude/skills/synced/
+
+# Scratch folder the skill tooling leaves behind when deleting skills
+claude/skills/.trash/
