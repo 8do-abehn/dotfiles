@@ -33,7 +33,9 @@ echo "AirDrop is off while you play. Quit Moonlight or press Ctrl+C to turn it b
 trap ':' INT
 # macOS keeps re-enabling awdl0, so switch it off every second. One root shell does the
 # whole loop because sudo's password grace period would run out mid-game.
-sudo sh -c '
+# Root gets system folders only: Homebrew's comes first in PATH and is user-writable.
+sudo /bin/sh -c '
+  PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH
   trap "exit 0" INT TERM HUP
   trap "ifconfig awdl0 up" EXIT
   while pgrep -x Moonlight >/dev/null; do ifconfig awdl0 down; sleep 1; done
