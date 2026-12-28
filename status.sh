@@ -56,6 +56,8 @@ check_symlink "$HOME/.claude/skills" "$SCRIPT_DIR/claude/skills" '~/.claude/skil
 check_symlink "$HOME/.claude/mcp" "$SCRIPT_DIR/claude/mcp" '~/.claude/mcp'
 # shellcheck disable=SC2088
 check_symlink "$HOME/.ssh/config" "$SCRIPT_DIR/ssh/config" '~/.ssh/config'
+# shellcheck disable=SC2088
+check_symlink "$HOME/.local/bin/play" "$SCRIPT_DIR/bin/play" '~/.local/bin/play'
 echo
 
 # 2. Check SwiftBar plugins
