@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Start Moonlight for game streaming over Wi-Fi.
+# Holds AirDrop's radio link (awdl0) off until Moonlight quits or Ctrl+C.
+set -euo pipefail
+
+# The controller setting is only read at launch, and macOS hides a running app's
+# environment, so there is no way to tell whether an open Moonlight already has it
+if pgrep -x Moonlight >/dev/null; then
+  echo "Moonlight is already open. Quit it (Cmd+Q) and run play again." >&2
+  exit 1
+fi
+
+echo "Turning AirDrop's link off needs your Mac password."
+sudo -v
+
+# Apple's controller framework hides the 8BitDo pads from Moonlight, so bypass it
+open --env SDL_JOYSTICK_MFI=0 -a Moonlight
+started=false
+for _ in {1..20}; do
+  if pgrep -x Moonlight >/dev/null; then
+    started=true
+    break
+  fi
+  sleep 0.5
+done
+if [[ "$started" == false ]]; then
+  echo "Moonlight did not start." >&2
+  exit 1
+fi
+
+echo "AirDrop is off while you play. Quit Moonlight or press Ctrl+C to turn it back on."
+# Let Ctrl+C end the root loop, not this script, so the last message still prints
+trap ':' INT
+# macOS keeps re-enabling awdl0, so switch it off every second. One root shell does the
+# whole loop because sudo's password grace period would run out mid-game.
+# Root gets system folders only: Homebrew's comes first in PATH and is user-writable.
+sudo /bin/sh -c '
+  PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH
+  trap "exit 0" INT TERM HUP
+  trap "ifconfig awdl0 up" EXIT
+  while pgrep -x Moonlight >/dev/null; do ifconfig awdl0 down; sleep 1; done
+' || true
+echo "AirDrop is back on."

@@ -43,6 +43,11 @@ fi
 echo "Linking .zshrc..."
 ln -sf "$DOTFILES_DIR/zsh/.zshrc" "$HOME/.zshrc"
 
+# Symlink personal commands into a directory that is already on PATH
+echo "Linking commands..."
+mkdir -p "$HOME/.local/bin"
+ln -sf "$DOTFILES_DIR/bin/play" "$HOME/.local/bin/play"
+
 echo ""
 
 # Setup Claude Code configuration
