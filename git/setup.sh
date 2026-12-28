@@ -65,8 +65,8 @@ if [[ -f "$SSH_KEY_PATH" ]]; then
     echo "SSH key already exists ✓"
     echo "  Location: $SSH_KEY_PATH"
 
-    # Check if key is already in ssh-agent
-    if ssh-add -l 2>/dev/null | grep -q "$SSH_KEY_PATH"; then
+    # Ask the agent about the key itself: "ssh-add -l" lists it by comment, not by path
+    if ssh-add -T "${SSH_KEY_PATH}.pub" &>/dev/null; then
         echo "  Key already loaded in ssh-agent ✓"
     else
         echo "  Adding key to ssh-agent..."
